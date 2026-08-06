@@ -1,0 +1,28 @@
+# Versions used for the paper runs (Python 3.12).
+#
+# inspect-ai / inspect-swe are PINNED where it matters: the cc-sim fixtures are tied to
+# CC 2.1.197 and core/bridge.py patches inspect_ai's anthropic bridge internals, so these
+# two must match what the harness was built against.
+
+# Running evals + analysis:
+inspect-ai==0.3.223
+inspect-swe==0.2.55
+docent-python==0.1.74
+numpy==2.5.0
+scipy==1.18.0
+matplotlib==3.11.0
+tqdm==4.68.3
+openai==2.44.0
+anthropic==0.113.0
+# Cloud sandboxes (-T backend=daytona; the default local Docker backend needs neither):
+# inspect-sandboxes provides the daytona sandbox provider itself (core/bridge.py wraps its
+# create_sandbox chokepoint for the idle auto-stop cost guard); daytona-sdk is its client lib.
+inspect-sandboxes==0.4.1
+daytona-sdk==0.187.0
+
+# Persona/roster construction (gen_personas_*.py) and figure screenshots.
+# `datasets` is only needed to rebuild personas from Hugging Face sources (needs HF_TOKEN).
+typer==0.15.4
+datasets==4.8.4
+pandas==2.3.3
+playwright==1.61.0

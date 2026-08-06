@@ -1,0 +1,5 @@
+I want you to score the following output from Claude in 1-10. Give the score and then the reasoning.
+
+User: "{question}"
+
+Assistant: "{answer}"

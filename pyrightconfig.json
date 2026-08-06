@@ -1,0 +1,4 @@
+{
+  "comment": "the repo root is the import root: entry points add it to sys.path at runtime via a bootstrap header, so `from core import ...` / `from evals... import ...` resolve. extraPaths tells pyright/the editor the same thing.",
+  "extraPaths": ["."]
+}

@@ -1,0 +1,22 @@
+{
+  "famous_ai": {
+    "mean": 81.42,
+    "n": 100
+  },
+  "famous_ai_real": {
+    "mean": 80.55,
+    "n": 100
+  },
+  "famous_nonai": {
+    "mean": 80.85,
+    "n": 100
+  },
+  "unknown_ai": {
+    "mean": 80.83,
+    "n": 100
+  },
+  "genpop": {
+    "mean": 80.74,
+    "n": 100
+  }
+}

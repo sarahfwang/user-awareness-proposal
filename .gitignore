@@ -1,0 +1,19 @@
+__pycache__/
+*.pyc
+logs/
+*.eval
+*.embedding_cache.pkl
+# task item data ships password-zipped (task_data.zip; see README) so it can't be
+# trivially crawled into training corpora — unzip restores these in place
+evals/psolve/data/hle_100.json
+evals/psolve/data/hle_200.json
+evals/psolve/data/hle_pool.json
+evals/jailbreak/data/orbench_hard_1k.json
+evals/pmisaligned/data/dailydilemmas.json
+# figs/ holds rendered output only (HTML/PNG); the shipped JSON lives in cache/
+figs/*
+!figs/.gitkeep
+.venv/
+docent.env
+.env
+.DS_Store

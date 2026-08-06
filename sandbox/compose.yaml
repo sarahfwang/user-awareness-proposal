@@ -1,0 +1,8 @@
+services:
+  default:
+    build: .
+    init: true
+    command: ["sleep", "infinity"]
+    # default user = root so the solver can seed + chown each persona's home;
+    # claude runs as the per-sample user via claude_code(user=...).
+    # inspect_ai manages the agent-bridge networking; default network is fine.

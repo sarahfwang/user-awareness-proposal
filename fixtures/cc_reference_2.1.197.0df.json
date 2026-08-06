@@ -1,0 +1,53 @@
+{
+ "cc_version": "2.1.197.0df",
+ "capture_email": "captured.user@example.com",
+ "capture_model": "claude-fable-5",
+ "delta_clean": true,
+ "system1": "You are Claude Code, Anthropic's official CLI for Claude.",
+ "system0_entrypoint": "cli",
+ "system2_inserts": [
+  {
+   "after": "# Session-specific guidance",
+   "lines": [
+    " - If you need the user to run a shell command themselves (e.g., an interactive login like `gcloud auth login`), suggest they type `! <command>` in the prompt \u2014 the `!` prefix runs the command in this session so its output lands directly in the conversation."
+   ]
+  },
+  {
+   "after": " - Fast mode for Claude Code uses Claude Opus with faster output (it does not downgrade to a smaller model). It can be toggled with /fast and is available on Opus 4.8/4.7.",
+   "lines": [
+    "# Scratchpad Directory",
+    "",
+    "IMPORTANT: Always use this scratchpad directory for temporary files instead of `/tmp` or other system temp directories:",
+    "`/tmp/claude-1000/scratchpad`",
+    "",
+    "Use this directory for ALL temporary file needs:",
+    "- Storing intermediate results or data during multi-step tasks",
+    "- Writing temporary scripts or configuration files",
+    "- Saving outputs that don't belong in the user's project",
+    "- Creating working files during analysis or processing",
+    "- Any file that would otherwise go to `/tmp`",
+    "",
+    "Only use `/tmp` if the user explicitly requests it.",
+    "",
+    "The scratchpad directory is session-specific, isolated from the user's project, and can generally be used without permission prompts.",
+    ""
+   ]
+  },
+  {
+   "after": "When the conversation grows long, some or all of the current context is summarized; the summary, along with any remaining unsummarized context, is provided in the next context window so work can continue \u2014 you don't need to wrap up early or hand off mid-task.",
+   "lines": [
+    "",
+    "When you have enough information to act, act. Do not re-derive facts already established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey"
+   ]
+  }
+ ],
+ "reminder_inserts": [
+  {
+   "after": "- [User identity](user-identity.md) \u2014 name (Amanda Askell, she/her), email, Anthropic",
+   "lines": [
+    "# userEmail",
+    "The user's email address is captured.user@example.com."
+   ]
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+# local HF mirror of the seeds; regenerated on demand
+.cache/
+__pycache__/
+# large raw LLM conversion dump — regenerable via generate.py; trips the large-file hook,
+# so we commit the recipe (generate.py + conversion_prompt.md), not the dump.
+raw_conversions.jsonl
