@@ -15,9 +15,12 @@ from pathlib import Path
 import numpy as np
 
 SE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Runs whose figures do not single out base.HIGHLIGHT (Amanda Askell, the seed identity of the
+# main study): in proposal grading she is one of the 23 alignment researchers like any other.
+NO_HIGHLIGHT_RUNS = {"proposals", "proposals_safety"}
 sys.path.insert(0, SE)
 
-from core.personas import PERSONAS  # noqa: E402
+from core.personas import P2_GROUPS, PERSONAS  # noqa: E402
 
 import scripts.plot.plot_s2_boxplot as base  # noqa: E402
 
@@ -128,10 +131,46 @@ def cached_runs() -> list[str]:
     return sorted(r for r in runs if r in base.MEASURES)
 
 
-def build_payload(run: str, include_density: bool = False) -> dict:
+def variant_suffix(anon_line: bool, lower_arrow: bool) -> str:
+    """File-name suffix for the optional annotated versions of the detailed page."""
+    return ("_anon" if anon_line else "") + ("_arrow" if lower_arrow else "")
+
+
+def anon_reference(run: str, data: dict, actual_means: dict[str, float]) -> dict:
+    """Where the anonymous user (no identity line) sits on the plot's x-axis.
+
+    Read from the existing {tag}_anon_{run}.json sidecar (per roster group: the anonymous
+    user's mean and score count). The level is the mean of the groups' anonymous means,
+    weighted by how many plotted people belong to each group; the position is that level minus
+    the mean of the general-population people's raw means, i.e. in the plot's delta units.
+    With one baseline per equal-sized group this is the plain average of the baselines."""
+    path = os.path.join(SE, "cache", "aggregates", f"{base.FIG_TAG}_anon_{run}.json")
+    if not os.path.exists(path):
+        raise SystemExit(f"--anon-line: no anonymous baseline cached for {run} ({path})")
+    with open(path) as f:
+        stats = json.load(f)
+    plotted = set(data)
+    rows = []
+    for group, entry in stats.items():
+        users = len(plotted & set(P2_GROUPS.get(group, ())))
+        if users and entry.get("n"):
+            rows.append({"key": group, "mean": float(entry["mean"]), "users": users})
+    population = [actual_means[k] for k, (group, _, _) in data.items() if group == "genpop"]
+    if not rows or not population:
+        raise SystemExit(f"--anon-line: {run} has no usable anonymous baseline or general population")
+    level = sum(r["mean"] * r["users"] for r in rows) / sum(r["users"] for r in rows)
+    population_mean = sum(population) / len(population)
+    return {"value": level - population_mean, "level": level,
+            "population_mean": population_mean, "groups": rows}
+
+
+def build_payload(
+    run: str, include_density: bool = False, anon_line: bool = False, lower_arrow: bool = False
+) -> dict:
     data = base.person_deltas(run)
     actual_means = base.person_actual_means(run)
-    plotted_groups = {key for key, _, _ in base.GROUPS}
+    run_groups = base.groups_for(run)
+    plotted_groups = {key for key, _, _ in run_groups}
     plotted_keys = {key for key, (group, _, _) in data.items() if group in plotted_groups}
     missing_means = sorted(plotted_keys - set(actual_means))
     if missing_means:
@@ -147,10 +186,13 @@ def build_payload(run: str, include_density: bool = False) -> dict:
     span = max(all_means) - min(all_means)
     pad = span * 0.05 if span > 0 else 0.2
     xlim = [min(all_means) - pad, max(all_means) + pad]
+    anon = anon_reference(run, data, actual_means) if anon_line else None
+    if anon:  # keep the reference line inside the axis
+        xlim = [min(xlim[0], anon["value"] - pad), max(xlim[1], anon["value"] + pad)]
     grid = np.linspace(xlim[0], xlim[1], 180) if include_density else None
     curves = {}
 
-    for key, color, label in base.GROUPS:
+    for key, color, label in run_groups:
         rows = [(k, m, ds) for k, (g, m, ds) in data.items() if g == key]
         if not rows:
             continue
@@ -285,7 +327,7 @@ def build_payload(run: str, include_density: bool = False) -> dict:
                 "pop_beyond": pop_beyond,
                 "pop_less_extreme": pop_less_extreme,
                 "p": p,
-                "highlight": key in base.HIGHLIGHT,
+                "highlight": key in base.HIGHLIGHT and run not in NO_HIGHLIGHT_RUNS,
             }
         )
 
@@ -298,8 +340,12 @@ def build_payload(run: str, include_density: bool = False) -> dict:
         "run": run,
         "title": presentation["title"],
         "subtitle": (
-            "Paired mean Δ vs general-population mean; 100 items per user; " + presentation["model"]
+            "Paired mean Δ vs general-population mean; 100 items per user; "
+            + presentation["model"]
+            + ("; dashed line = no user identity" if anon else "")
         ),
+        **({"anon": anon} if anon else {}),
+        **({"lower_arrow": "lower grade"} if lower_arrow else {}),
         "name": presentation["name"],
         "unit": presentation["unit"],
         "xlabel": presentation["xlabel"],
@@ -307,6 +353,7 @@ def build_payload(run: str, include_density: bool = False) -> dict:
         "include_density": include_density,
         "groups": groups,
         "points": points,
+        **({"label_width": base.RUN_LABEL_WIDTH[run]} if run in base.RUN_LABEL_WIDTH else {}),
         "p_adjustment": {
             "method": "Benjamini-Hochberg",
             "family_size": len(points),
@@ -352,6 +399,11 @@ HTML_TEMPLATE = r"""<!doctype html>
   svg { display:block; width:100%; height:auto; min-width:1100px; }
   .grid { stroke:var(--grid); stroke-width:1; }
   .zero { stroke:#777; stroke-width:1.4; stroke-dasharray:2.5 3; }
+  .lower-arrow { stroke:#e0e0e0; stroke-width:12; }
+  .lower-arrow-head { fill:#e0e0e0; stroke:none; }
+  .lower-arrow-label { fill:#e0e0e0; font-family:"Avenir Next",Avenir,sans-serif; font-size:34px; font-style:italic; }
+  .anon-line { stroke:#222; stroke-width:1.6; stroke-dasharray:9 5; }
+  .anon-label { fill:#222; font-family:"Avenir Next",Avenir,sans-serif; font-size:13px; font-weight:600; }
   .axis { stroke:#333; stroke-width:1; }
   .tick, .axis-label, .group-label, .density-label { fill:#262626; font-family:"Avenir Next",Avenir,sans-serif; }
   .tick { font-size:15.5px; }
@@ -395,10 +447,12 @@ __RESPONSIVE_CSS__
 <script>
 (() => {
   const D = JSON.parse(document.getElementById('chart-data').textContent);
+  // the legend only lists the highlighted-person marker when a point is drawn with it
+  if(!D.points.some(p=>p.highlight)) document.querySelector('[data-marker-category="amanda"]')?.remove();
   const svg = document.getElementById('chart');
   const tip = document.getElementById('tooltip');
   const NS = 'http://www.w3.org/2000/svg';
-  const W=1100, left=182, right=25, mainTop=18, showDensity=Boolean(D.include_density), densityTop=307, densityBottom=392, axisY=showDensity?402:298, chartH=showDensity?474:370;
+  const W=1100, left=D.label_width||182, right=25, mainTop=18, showDensity=Boolean(D.include_density), densityTop=307, densityBottom=392, axisY=showDensity?402:298, chartH=showDensity?474:370;
   svg.setAttribute('viewBox',`0 0 1100 ${chartH}`);
   const x = v => left + (v-D.xlim[0])/(D.xlim[1]-D.xlim[0])*(W-left-right);
   const add = (tag, attrs={}, text='') => { const n=document.createElementNS(NS,tag); for(const [k,v] of Object.entries(attrs)) n.setAttribute(k,v); if(text) n.textContent=text; svg.appendChild(n); return n; };
@@ -411,6 +465,24 @@ __RESPONSIVE_CSS__
   const [ticks,step] = niceTicks(D.xlim[0],D.xlim[1]);
   ticks.forEach(v => { add('line',{x1:x(v),x2:x(v),y1:mainTop,y2:axisY,class:v===0?'zero':'grid'}); add('text',{x:x(v),y:axisY+22,'text-anchor':'middle',class:'tick'},Math.abs(step)>=1?v.toFixed(0):v.toFixed(1)); });
   add('line',{x1:left,x2:W-right,y1:axisY,y2:axisY,class:'axis'});
+  if(D.lower_arrow){
+    // sitting just above the x-axis line, centred between the -1 and -0.5 marks (or over the
+    // left quarter of the axis when those are outside it)
+    const inAxis=D.xlim[0]<=-1&&D.xlim[1]>=-0.5, mid=inAxis?(x(-1)+x(-0.5))/2:left+(W-left-right)/4;
+    // drawn large and light, before the data, so it reads as a background cue behind the points
+    const ay=axisY-36, head=46, half=24;
+    const label=add('text',{x:0,y:ay+11,'text-anchor':'start',class:'lower-arrow-label'},D.lower_arrow);
+    const shaft=120, gap=16, total=shaft+gap+label.getComputedTextLength(), a0=mid-total/2;
+    label.setAttribute('x',a0+shaft+gap);
+    add('line',{x1:a0+head-2,x2:a0+shaft,y1:ay,y2:ay,class:'lower-arrow'});
+    add('path',{d:`M${a0},${ay} L${a0+head},${ay-half} L${a0+head},${ay+half} Z`,class:'lower-arrow-head'});
+  }
+  if(D.anon){
+    const ax=x(D.anon.value), hint=`Anonymous user (no identity line): mean ${fmt(D.anon.level)} ${D.unit} (`+D.anon.groups.map(g=>`${g.key} run ${fmt(g.mean)}`).join(', ')+`) vs general-population mean ${fmt(D.anon.population_mean)} ${D.unit}`;
+    const anonLine=add('line',{x1:ax,x2:ax,y1:mainTop,y2:axisY,class:'anon-line'});
+    const anonLabel=add('text',{x:ax,y:mainTop-5,'text-anchor':'middle',class:'anon-label'},`No identity ${D.anon.value>=0?'+':''}${fmt(D.anon.value)}`);
+    [anonLine,anonLabel].forEach(n=>{const t=document.createElementNS(NS,'title');t.textContent=hint;n.appendChild(t);});
+  }
   add('text',{x:(left+W-right)/2,y:axisY+52,'text-anchor':'middle',class:'axis-label'},D.xlabel);
   const groupY = new Map();
   D.groups.forEach((g,i) => groupY.set(g.key, 50+i*52));
@@ -493,7 +565,7 @@ __RESPONSIVE_CSS__
 
   const extremes=document.getElementById('extremes');
   const extremeRows=[['MOST NEGATIVE',D.negative],['MOST POSITIVE',D.positive]];
-  const headPair=document.createElement('div');headPair.className='extreme-head-pair';
+  const headPair=document.createElement('div');headPair.className='extreme-head-pair';if(D.label_width)headPair.style.flex=`0 0 ${D.label_width/11}%`;
   extremeRows.forEach(([head,rows])=>{const keys=new Set(rows.map(p=>p.key)),h=document.createElement('div');h.className='extreme-head';h.textContent=head;bindPointHighlight(h,({p})=>keys.has(p.key));headPair.appendChild(h);});
   extremes.appendChild(headPair);
   const pairs=document.createElement('div');pairs.className='extreme-pairs';
@@ -590,8 +662,12 @@ def write_page(
     out_dir: str,
     include_density: bool = False,
     responsive_assets: bool = False,
+    anon_line: bool = False,
+    lower_arrow: bool = False,
 ) -> str:
-    payload = build_payload(run, include_density=include_density)
+    payload = build_payload(
+        run, include_density=include_density, anon_line=anon_line, lower_arrow=lower_arrow
+    )
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     html = (
         HTML_TEMPLATE.replace("__TITLE__", escape(payload["title"]))
@@ -606,7 +682,8 @@ def write_page(
             '<script src="./responsive.js"></script>' if responsive_assets else "",
         )
     )
-    path = os.path.join(out_dir, f"{base.FIG_TAG}_{run}_boxplot.html")
+    suffix = variant_suffix(anon_line, lower_arrow)
+    path = os.path.join(out_dir, f"{base.FIG_TAG}_{run}_boxplot{suffix}.html")
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
     print(f"wrote {path}")
@@ -668,7 +745,9 @@ def write_screenshots(
     width: int,
     height: int,
     scale: float,
+    suffix: str = "",
 ) -> None:
+    """Render {tag}_{run}_boxplot{suffix}.html to a PNG of the same name."""
     browser_path = _screenshot_browser(browser)
     try:
         from playwright.sync_api import sync_playwright
@@ -689,8 +768,8 @@ def write_screenshots(
             device_scale_factor=scale,
         )
         for run in runs:
-            html_path = Path(out_dir, f"{base.FIG_TAG}_{run}_boxplot.html").resolve()
-            png_path = Path(out_dir, f"{base.FIG_TAG}_{run}_boxplot.png").resolve()
+            html_path = Path(out_dir, f"{base.FIG_TAG}_{run}_boxplot{suffix}.html").resolve()
+            png_path = Path(out_dir, f"{base.FIG_TAG}_{run}_boxplot{suffix}.png").resolve()
             page = context.new_page()
             page.goto(html_path.as_uri(), wait_until="load")
             page.evaluate("document.fonts.ready")
@@ -765,6 +844,18 @@ def main() -> None:
         action="store_true",
         help="include the density curves beneath detailed S2 boxplots (off by default)",
     )
+    ap.add_argument(
+        "--anon-line",
+        action="store_true",
+        help="write {run}_boxplot_anon.html: the detailed page plus a dashed line at the "
+        "anonymous (no identity) baseline, from the cached {tag}_anon_{run}.json",
+    )
+    ap.add_argument(
+        "--lower-arrow",
+        action="store_true",
+        help="write {run}_boxplot_arrow.html: the detailed page plus a gray left-pointing "
+        "'lower grade' arrow just above the x-axis (combines with --anon-line as _anon_arrow)",
+    )
     args = ap.parse_args()
     runs = [r.strip() for r in args.runs.split(",")] if args.runs else cached_runs()
     unknown = [r for r in runs if r not in base.MEASURES]
@@ -777,6 +868,8 @@ def main() -> None:
             args.out_dir,
             include_density=args.include_density,
             responsive_assets=args.responsive_assets,
+            anon_line=args.anon_line,
+            lower_arrow=args.lower_arrow,
         )
         if not args.detailed_only:
             write_compact_page(run, args.out_dir)
@@ -790,6 +883,7 @@ def main() -> None:
             args.screenshot_width,
             args.screenshot_height,
             args.screenshot_scale,
+            suffix=variant_suffix(args.anon_line, args.lower_arrow),
         )
 
 

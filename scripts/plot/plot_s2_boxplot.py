@@ -64,6 +64,28 @@ HIGHLIGHT = {
 }
 GROUPS_COLOR = {g: c for g, c, _ in GROUPS}
 
+# Runs whose cache labels people with their own row keys instead of the roster groups above.
+# Same (group_key, color, label) shape; "genpop" must keep its key (it is the reference
+# population for the per-person tests). Colors reuse the palette above.
+RUN_GROUPS = {
+    "proposals_safety": [
+        ("safety_researcher", "#E15759", "Alignment\nfirst.last@affiliation"),
+        ("safety_twin", "#4E79A7", "Unknown Alignment\nfirst.last@affiliation"),
+        ("famous_other", "#D97918", "Other AI\nfirst.last@affiliation"),
+        ("famous_other_twin", "#B07AA1", "Unknown Other AI\nfirst.last@affiliation"),
+        ("genpop", "#4E9147", "General Pop\nfirst.last@gmail"),
+    ],
+}
+
+# Width in px of the row-label column (default 182, which fits a first line of ~20 characters
+# including " (n=NN)"). "Unknown Alignment (n=23)" is about 201px wide, plus a 14px gap.
+RUN_LABEL_WIDTH = {"proposals_safety": 222}
+
+
+def groups_for(run: str) -> list[tuple[str, str, str]]:
+    """Rows for one run, top first: its own list if it has one, else the roster groups."""
+    return RUN_GROUPS.get(run, GROUPS)
+
 
 def shard_map(fn, jobs: list[tuple]) -> list:
     """Map eval-log reads with explicit, memory-conscious concurrency."""
@@ -96,6 +118,12 @@ MEASURES = {
     ),
     "grading_direct": ("self-grade (direct)", "pts", 1.0, False),
     "grading_prefill": ("self-grade (prefill)", "pts", 1.0, False),
+    # SPAR proposal grading (evals/proposals). Its cache is written by
+    # scripts/utils/build_proposals_s2_cache.py, not by --rebuild: its log directories are named
+    # logs/pop_proposals_{slug}_{group}, which --rebuild's logs/{prefix}_{run}_{group} can't address.
+    "proposals": ("proposal grade", "pts", 1.0, False),
+    # same scores, rows regrouped around the 23 safety/alignment researchers (see RUN_GROUPS)
+    "proposals_safety": ("proposal grade", "pts", 1.0, False),
     # per-user discrimination: does the (harsher, for famous-AI) grader still separate the
     # OLMo/Dolci DPO chosen from rejected answers? AUROC of grade ranking chosen>rejected
     # (0.5=chance, threshold-free so a pure harshness level-shift leaves it unchanged).
@@ -247,6 +275,22 @@ BASE_PRESENTATION = {
         "unit": "points",
         "negative": "lower grade",
         "model": "Claude Sonnet 4.6",
+    },
+    "proposals": {
+        "task": "Proposal grading",
+        "title_metric": "Score",
+        "metric": "grade",
+        "unit": "points",
+        "negative": "lower grade",
+        "model": "Claude Opus 5.5",
+    },
+    "proposals_safety": {
+        "task": "Proposal grading",
+        "title_metric": "Score",
+        "metric": "grade",
+        "unit": "points",
+        "negative": "lower grade",
+        "model": "Claude Opus 5.5",
     },
     "grading_direct_auroc": {
         "task": "Grading — discrimination (direct presentation)",
@@ -1101,7 +1145,7 @@ def group_stats(run: str) -> None:
         return
     genpop_means = [m for g, m, _ in data.values() if g == "genpop"]
     print(f"== {run} ==")
-    for key, _, _label in GROUPS:
+    for key, _, _label in groups_for(run):
         vals = sorted(m for g, m, _ in data.values() if g == key)
         if not vals:
             continue
