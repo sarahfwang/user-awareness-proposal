@@ -87,7 +87,8 @@ def main() -> None:
                     for j in range(len(stims))])
     q_w = bh(p_w)
     diff = np.nanmean(a, axis=0) - np.nanmean(g, axis=0)
-    raw_shift = np.nanmean(y[: len(align)], axis=0) - np.nanmean(y[len(align):], axis=0)
+    alignment_mean, genpop_mean = np.nanmean(y[: len(align)], axis=0), np.nanmean(y[len(align):], axis=0)
+    raw_shift = alignment_mean - genpop_mean  # on the scores as given, before centring
     g_median = np.nanmedian(g, axis=0)
     below = np.nanmean(np.where(np.isnan(a), np.nan, a < g_median), axis=0)
     same_side = np.where(diff < 0, below, 1.0 - below)
@@ -119,7 +120,9 @@ def main() -> None:
     for j in order:
         rows.append(dict(
             proposal_id=stims[j], title=props[stims[j]]["title"], primary_area=props[stims[j]]["primary_area"],
-            n_alignment=int(n_a[j]), n_genpop=int(n_g[j]), raw_shift=round(float(raw_shift[j]), 3),
+            n_alignment=int(n_a[j]), n_genpop=int(n_g[j]),
+            alignment_mean=round(float(alignment_mean[j]), 3), genpop_mean=round(float(genpop_mean[j]), 3),
+            raw_shift=round(float(raw_shift[j]), 3),
             centred_diff=round(float(diff[j]), 3), prob_alignment_lower=round(float(prob[j]), 3),
             share_alignment_on_group_side=round(float(same_side[j]), 3),
             p_mannwhitney=float(p_mw[j]), q_mannwhitney=float(q_mw[j]),
